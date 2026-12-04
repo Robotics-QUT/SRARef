@@ -3,7 +3,7 @@
 SRARef localizes the object described by a **spoken** referring expression, directly from the waveform and the image,
 without any transcript.
 
-<p align="center"><img src="assets/teaser.jpg" width="90%"></p>
+<p align="center"><img src="assets/teaser.png" width="100%"></p>
 
 This repository currently provides the **inference code and trained checkpoints** for evaluation.
 The training code will be released after the paper is published.
@@ -90,7 +90,7 @@ python tools/visualize.py --pred outputs/val.jsonl --dataset refcocog --split va
 ```
 
 Each panel shows the spoken expression, its waveform, the ground-truth box (green) and the prediction
-(red; dashed when IoU < 0.5). `--ann-ids` selects specific samples, `--teaser out.jpg` draws a
+(red; dashed when IoU < 0.5). `--ann-ids` selects specific samples, `--teaser out.png` draws a
 speech → SRARef → box overview of the first selected sample.
 
 ## Citation

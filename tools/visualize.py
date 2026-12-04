@@ -59,15 +59,18 @@ def dashed_rect(draw, box, color, width, dash=12):
             draw.line([p, q], fill=color, width=width)
 
 
-def boxed_image(rec, ann, img_root, box_w, box_h, img_size=392):
-    """Image fitted (aspect kept) and centred in a box_w x box_h white canvas; boxes mapped to that canvas."""
+def boxed_image(rec, ann, img_root, box_w, box_h, img_size=392, tight=False):
+    """Image fitted (aspect kept) and centred in a box_w x box_h white canvas; boxes mapped to that canvas.
+    tight=True: no canvas, the fitted image itself."""
     img = Image.open(os.path.join(img_root, "COCO_train2014_%012d.jpg" % ann["image_id"])).convert("RGB")
     w, h = img.size
     s = min(box_w / w, box_h / h)
+    if tight:
+        s = min(s, 1.0)                                          # never upsample: keep the original sharpness
     nw, nh = int(round(w * s)), int(round(h * s))
-    ox, oy = (box_w - nw) // 2, (box_h - nh) // 2
-    canvas = Image.new("RGB", (box_w, box_h), "white")
-    canvas.paste(img.resize((nw, nh), Image.BILINEAR), (ox, oy))
+    ox, oy = ((box_w - nw) // 2, (box_h - nh) // 2) if not tight else (0, 0)
+    canvas = Image.new("RGB", (box_w, box_h) if not tight else (nw, nh), "white")
+    canvas.paste(img.resize((nw, nh), Image.LANCZOS), (ox, oy))
     back = np.array([w / img_size, h / img_size] * 2) * s          # eval.py boxes live in the img_size x img_size frame
     off = np.array([ox, oy, ox, oy])
     return canvas, (np.array(rec["gt_box"]) * back + off).tolist(), (np.array(rec["pred_box"]) * back + off).tolist()
@@ -107,36 +110,54 @@ def panel(rec, ann, img_root, audio_dir, speaker, width=640, img_size=392):
     return out
 
 
-def teaser(rec, ann, img_root, audio_dir, speaker, height=360):
-    """speech (waveform + expression) -> SRARef -> image with the predicted box."""
-    img, _, pred = boxed_image(rec, ann, img_root, int(height * 4 / 3), height)
-    d = ImageDraw.Draw(img)
-    d.rectangle(pred, outline=RED, width=max(3, height // 90))
-    left_w, mid_w, pad = int(height * 1.15), int(height * 0.55), 20
-    W = left_w + mid_w + img.size[0] + 4 * pad
-    out = Image.new("RGB", (W, height + 2 * pad), "white")
+def teaser(rec, ann, img_root, audio_dir, speaker, max_w=800, max_h=480):
+    """Inputs (spoken expression above the image) -> SRARef -> predicted box."""
+    out_img, _, pred = boxed_image(rec, ann, img_root, max_w, max_h, tight=True)
+    ow, oh = out_img.size
+    ImageDraw.Draw(out_img).rectangle(pred, outline=RED, width=max(4, ow // 130))
+    U = ow / 100.0                                                  # layout unit: 1% of the output width
+    pad, gap = int(4 * U), int(3 * U)
+    fnt = font(max(16, int(3.2 * U)))
+    # left column: speech (waveform + text) above the input image
+    lw = int(62 * U)
+    in_img, _, _ = boxed_image(rec, ann, img_root, lw, 10 ** 6, tight=True)
+    in_img = in_img.resize((lw, int(round(oh * lw / ow))), Image.LANCZOS)
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    lines = wrap(probe, '"' + rec["expression"].strip() + '"', fnt, lw)
+    line_h = int(fnt.size * 1.3)
+    wave_h = int(14 * U)
+    left_h = wave_h + gap // 2 + line_h * len(lines) + gap + in_img.size[1]
+    # model block
+    mw, mh = int(30 * U), int(22 * U)
+    arrow = int(9 * U)
+    W = pad + lw + arrow + mw + arrow + ow + pad
+    H = pad + max(left_h, oh, mh) + pad
+    out = Image.new("RGB", (W, H), "white")
     od = ImageDraw.Draw(out)
-    fnt, small = font(max(15, height // 20)), font(max(13, height // 26))
-    od.text((pad, pad), "Spoken expression", fill=(110, 110, 110), font=small)
+    cy = H // 2
+    # left column
+    x, y = pad, pad + (H - 2 * pad - left_h) // 2
     wav = read_wav(os.path.join(audio_dir, audio_name(rec["ann_id"], rec["expression"], speaker)))
-    waveform(od, wav, pad, pad + int(height * 0.12), left_w, int(height * 0.38))
-    lines = wrap(od, '"' + rec["expression"].strip() + '"', fnt, left_w)
-    for i, l in enumerate(lines):
-        od.text((pad, pad + int(height * 0.58) + i * int(fnt.size * 1.35)), l, fill=(20, 20, 20), font=fnt)
-    # model box + arrows
-    mx, my = 2 * pad + left_w, pad + height // 2
-    bx1, bx2 = mx + mid_w * 0.2, mx + mid_w * 0.8
-    od.rounded_rectangle([bx1, my - height * 0.11, bx2, my + height * 0.11], radius=12, fill=(235, 240, 250), outline=(90, 110, 160), width=2)
-    tw = od.textlength("SRARef", font=fnt)
-    od.text(((bx1 + bx2) / 2 - tw / 2, my - fnt.size * 0.6), "SRARef", fill=(40, 60, 120), font=fnt)
-    for xa, xb in [(mx - pad * 0.5, bx1 - 4), (bx2 + 4, mx + mid_w + pad * 0.5)]:
-        od.line([(xa, my), (xb, my)], fill=(90, 90, 90), width=3)
-        od.polygon([(xb, my), (xb - 10, my - 6), (xb - 10, my + 6)], fill=(90, 90, 90))
-    t2 = "image"
-    od.text((mx + mid_w / 2 - od.textlength(t2, font=small) / 2, my + height * 0.2), "+ " + t2, fill=(110, 110, 110), font=small)
-    out.paste(img, (mx + mid_w + 2 * pad, pad))
+    waveform(od, wav, x, y, lw, wave_h)
+    y += wave_h + gap // 2
+    for l in lines:
+        od.text((x, y), l, fill=(20, 20, 20), font=fnt); y += line_h
+    y += gap
+    out.paste(in_img, (x, y))
+    # SRARef block
+    mx = pad + lw + arrow
+    od.rounded_rectangle([mx, cy - mh // 2, mx + mw, cy + mh // 2], radius=int(3 * U), fill=(235, 240, 250),
+                         outline=(90, 110, 160), width=max(2, int(0.5 * U)))
+    big = font(max(20, int(5 * U)))
+    tw = od.textlength("SRARef", font=big)
+    od.text((mx + mw / 2 - tw / 2, cy - big.size * 0.62), "SRARef", fill=(40, 60, 120), font=big)
+    aw, ah = max(3, int(0.6 * U)), max(10, int(1.8 * U))
+    for xa, xb in [(pad + lw + int(1.5 * U), mx - int(1.5 * U)), (mx + mw + int(1.5 * U), mx + mw + arrow - int(1.5 * U))]:
+        od.line([(xa, cy), (xb - ah, cy)], fill=(90, 90, 90), width=aw)
+        od.polygon([(xb, cy), (xb - ah * 1.6, cy - ah * 0.8), (xb - ah * 1.6, cy + ah * 0.8)], fill=(90, 90, 90))
+    # output
+    out.paste(out_img, (mx + mw + arrow, cy - oh // 2))
     return out
-
 
 def grid(panels, cols, pad=16):
     cols = min(cols, len(panels))
@@ -195,7 +216,8 @@ def main():
     if args.teaser and recs:
         os.makedirs(os.path.dirname(args.teaser) or ".", exist_ok=True)
         r = recs[0]
-        teaser(r, anns[r["ann_id"]], args.img_root, os.path.join(audio_root, args.split), args.speaker).save(args.teaser, quality=92)
+        t = teaser(r, anns[r["ann_id"]], args.img_root, os.path.join(audio_root, args.split), args.speaker)
+        t.save(args.teaser, **({"quality": 95, "subsampling": 0} if args.teaser.lower().endswith((".jpg", ".jpeg")) else {}))
         print("teaser ->", args.teaser)
 
 
