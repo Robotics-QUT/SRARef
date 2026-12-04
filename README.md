@@ -3,6 +3,8 @@
 SRARef localizes the object described by a **spoken** referring expression, directly from the waveform and the image,
 without any transcript.
 
+<p align="center"><img src="assets/teaser.jpg" width="90%"></p>
+
 This repository currently provides the **inference code and trained checkpoints** for evaluation.
 The training code will be released after the paper is published.
 
@@ -13,6 +15,23 @@ The training code will be released after the paper is published.
 | SRARef | 77.82 | 76.31 | 76.08 | 82.59 | 66.84 |
 
 Speech is synthesized with edge-tts; the evaluation speaker is `en-US-GuyNeural`.
+
+## Qualitative results
+
+RefCOCOg val. Green: ground truth; red: SRARef prediction. The waveform is the input; the text is shown for reference only.
+
+<table>
+<tr>
+<td><img src="assets/61335.jpg"></td>
+<td><img src="assets/1156945.jpg"></td>
+<td><img src="assets/2175344.jpg"></td>
+</tr>
+<tr>
+<td><img src="assets/1076580.jpg"></td>
+<td><img src="assets/1068293.jpg"></td>
+<td><img src="assets/1079417.jpg"></td>
+</tr>
+</table>
 
 ## Installation
 
@@ -62,6 +81,17 @@ python tools/eval.py --ckpt checkpoints/srarref_refcocoplus.pth --dataset refcoc
 ```
 
 Options: `--speaker` selects another synthesized voice, `--out preds.jsonl` writes the per-sample predictions.
+
+## Visualization
+
+```bash
+python tools/eval.py --ckpt checkpoints/srarref_refcocog.pth --dataset refcocog --split val --out outputs/val.jsonl
+python tools/visualize.py --pred outputs/val.jsonl --dataset refcocog --split val --n 8 --grid outputs/qualitative.jpg
+```
+
+Each panel shows the spoken expression, its waveform, the ground-truth box (green) and the prediction
+(red; dashed when IoU < 0.5). `--ann-ids` selects specific samples, `--teaser out.jpg` draws a
+speech → SRARef → box overview of the first selected sample.
 
 ## Citation
 
