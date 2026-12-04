@@ -5,7 +5,7 @@ without any transcript.
 
 <p align="center"><img src="assets/teaser.png" width="100%"></p>
 
-This repository currently provides the **inference code and trained checkpoints** for evaluation.
+This repository currently provides the **inference code** for evaluation; the trained checkpoints are coming soon.
 The training code will be released after the paper is published.
 
 ## Results (Acc@0.5)
@@ -43,12 +43,14 @@ pip install -r requirements.txt
 
 ## Checkpoints
 
-| file | trained on |
+| checkpoint | trained on |
 |---|---|
-| `checkpoints/srarref_refcocog.pth` | RefCOCOg (umd) |
-| `checkpoints/srarref_refcocoplus.pth` | RefCOCO+ (unc) |
+| `srarref_refcocog.pth` | RefCOCOg (umd) |
+| `srarref_refcocoplus.pth` | RefCOCO+ (unc) |
 
-Download link: coming soon. Each checkpoint contains all weights (including DINOv2 and HuBERT); only the HuBERT
+Coming soon. Place the downloaded files in `checkpoints/`.
+
+Each checkpoint contains all weights (including DINOv2 and HuBERT); only the HuBERT
 configuration (`facebook/hubert-base-ls960`, `config.json`) is fetched from Hugging Face.
 
 ## Data
