@@ -1,0 +1,8 @@
+torch>=2.0
+torchaudio>=2.0
+transformers>=4.40
+numpy
+opencv-python
+soundfile
+tqdm
+edge-tts      # only for synthesizing the speech (tools/tts_generate.py)
